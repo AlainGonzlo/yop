@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cristal empañado</title>
+<style>
+  :root{
+    --glass-deep:#0b1418;
+    --glass-mid:#16262b;
+    --steel:#5b6a6d;
+    --steel-dark:#2a3436;
+    --condensation:#e9f1ee;
+    --breath-warm:#ffcfa8;
+    --ember:#ff7a52;
+    --text-dim:#9fb3b0;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:var(--glass-deep);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-user-select:none; user-select:none;
+    touch-action:none;
+  }
+  #stage{
+    position:fixed; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    background:
+      radial-gradient(ellipse at 50% 0%, #1c2e33 0%, var(--glass-deep) 60%),
+      var(--glass-deep);
+  }
+  /* tiled bathroom-wall texture behind the frame, just enough to sell the scene */
+  #stage::before{
+    content:"";
+    position:absolute; inset:0;
+    background-image:
+      linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(0deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size:64px 64px;
+    opacity:0.5;
+    pointer-events:none;
+  }
+  #frame{
+    position:relative;
+    width:min(96vw, 640px);
+    height:min(90vh, 860px);
+    border-radius:18px;
+    padding:14px;
+    background:
+      linear-gradient(155deg, #6b7b7d 0%, #384345 40%, #222b2c 100%);
+    box-shadow:
+      0 30px 60px -20px rgba(0,0,0,0.7),
+      inset 0 1px 1px rgba(255,255,255,0.25),
+      inset 0 -2px 6px rgba(0,0,0,0.6);
+  }
+  #glass-wrap{
+    position:relative;
+    width:100%; height:100%;
+    border-radius:8px;
+    overflow:hidden;
+    background:#000;
+    box-shadow: inset 0 0 30px rgba(0,0,0,0.8);
+  }
+  canvas{
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    display:block;
+  }
+  #mirror{ filter:saturate(0.85); }
+  #fog{ cursor:none; }
+  /* vignette on top of everything to sell "looking into glass" */
+  #vignette{
+    position:absolute; inset:0;
+    pointer-events:none;
+    box-shadow: inset 0 0 90px 20px rgba(0,0,0,0.55);
+    border-radius:8px;
+  }
+
+  #overlay{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:18px;
+    background:linear-gradient(180deg, rgba(11,20,24,0.75), rgba(11,20,24,0.92));
+    text-align:center;
+    padding:32px;
+    transition:opacity 0.6s ease;
+    z-index:5;
+  }
+  #overlay h1{
+    font-size:clamp(22px,5vw,30px);
+    font-weight:600;
+    letter-spacing:0.3px;
+    color:var(--condensation);
+    margin:0;
+  }
+  #overlay p{
+    font-size:14px;
+    line-height:1.6;
+    color:var(--text-dim);
+    max-width:360px;
+    margin:0;
+  }
+  #startBtn{
+    margin-top:8px;
+    padding:14px 30px;
+    font-size:15px;
+    font-weight:600;
+    letter-spacing:0.3px;
+    color:#1a1210;
+    background:linear-gradient(180deg, #ffb28a, var(--ember));
+    border:none; border-radius:999px;
+    cursor:pointer;
+    box-shadow:0 8px 20px -6px rgba(255,122,82,0.6);
+    transition:transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  #startBtn:hover{ transform:translateY(-1px); box-shadow:0 10px 24px -6px rgba(255,122,82,0.75); }
+  #startBtn:active{ transform:translateY(0px) scale(0.98); }
+  #startBtn:focus-visible{ outline:2px solid var(--breath-warm); outline-offset:3px; }
+
+  #hint{
+    position:absolute; left:0; right:0; bottom:18px;
+    text-align:center;
+    font-size:12.5px;
+    color:var(--text-dim);
+    letter-spacing:0.2px;
+    opacity:0;
+    transition:opacity 0.8s ease;
+    pointer-events:none;
+    z-index:4;
+    text-shadow:0 1px 3px rgba(0,0,0,0.6);
+  }
+
+  #meterWrap{
+    position:absolute; top:14px; left:14px;
+    display:flex; align-items:center; gap:6px;
+    z-index:4;
+    opacity:0.85;
+  }
+  #meterLabel{
+    font-size:9px; letter-spacing:1px; text-transform:uppercase;
+    color:var(--text-dim);
+  }
+  #meterTrack{
+    width:52px; height:5px; border-radius:3px;
+    background:rgba(255,255,255,0.12);
+    overflow:hidden;
+  }
+  #meterFill{
+    height:100%; width:0%;
+    background:linear-gradient(90deg, var(--breath-warm), var(--ember));
+    transition:width 0.08s linear;
+  }
+
+  #gearBtn{
+    position:absolute; top:10px; right:10px;
+    width:30px; height:30px;
+    border-radius:50%;
+    border:1px solid rgba(255,255,255,0.15);
+    background:rgba(11,20,24,0.5);
+    color:var(--text-dim);
+    font-size:14px;
+    cursor:pointer;
+    z-index:6;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #gearBtn:focus-visible{ outline:2px solid var(--breath-warm); }
+
+  #panel{
+    position:absolute; top:48px; right:10px;
+    width:200px;
+    background:rgba(11,20,24,0.92);
+    border:1px solid rgba(255,255,255,0.1);
+    border-radius:10px;
+    padding:14px;
+    z-index:6;
+    display:none;
+    flex-direction:column;
+    gap:10px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.5);
+  }
+  #panel.open{ display:flex; }
+  #panel label{
+    font-size:11px; color:var(--text-dim); letter-spacing:0.3px;
+    display:flex; flex-direction:column; gap:5px;
+  }
+  #panel input[type=range]{ width:100%; }
+  #blowBtn{
+    margin-top:2px;
+    padding:8px 10px;
+    font-size:12px; font-weight:600;
+    background:var(--steel-dark);
+    color:var(--condensation);
+    border:1px solid rgba(255,255,255,0.15);
+    border-radius:7px;
+    cursor:pointer;
+  }
+  #blowBtn:active{ transform:scale(0.97); }
+
+  #status{
+    position:absolute; left:14px; bottom:14px;
+    font-size:10.5px; color:var(--text-dim);
+    z-index:4; max-width:70%;
+    line-height:1.5;
+    display:none;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    #overlay{ transition:none; }
+    #hint{ transition:none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="frame">
+    <div id="glass-wrap">
+      <video id="video" autoplay playsinline muted style="display:none;"></video>
+      <canvas id="mirror"></canvas>
+      <canvas id="fog"></canvas>
+      <div id="vignette"></div>
+
+      <div id="meterWrap">
+        <span id="meterLabel">soplo</span>
+        <div id="meterTrack"><div id="meterFill"></div></div>
+      </div>
+
+      <button id="gearBtn" aria-label="Ajustes" title="Ajustes">⚙</button>
+      <div id="panel">
+        <label>Sensibilidad al soplido
+          <input id="sensSlider" type="range" min="8" max="60" value="26">
+        </label>
+        <label>Tamaño del dedo
+          <input id="brushSlider" type="range" min="18" max="70" value="38">
+        </label>
+        <button id="blowBtn">Empañar manualmente</button>
+      </div>
+
+      <p id="hint">Sopla hacia el micrófono para empañar · desliza el dedo para dibujar</p>
+      <p id="status"></p>
+
+      <div id="overlay">
+        <h1>Un cristal que se empaña</h1>
+        <p>Este espejo necesita tu cámara para reflejarte y tu micrófono para sentir cuando soplas. Todo ocurre en tu navegador; nada se envía a ningún servidor.</p>
+        <button id="startBtn">Empezar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const video = document.getElementById('video');
+  const mirrorCanvas = document.getElementById('mirror');
+  const fogCanvas = document.getElementById('fog');
+  const mCtx = mirrorCanvas.getContext('2d');
+  const fCtx = fogCanvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('startBtn');
+  const hint = document.getElementById('hint');
+  const statusEl = document.getElementById('status');
+  const meterFill = document.getElementById('meterFill');
+  const gearBtn = document.getElementById('gearBtn');
+  const panel = document.getElementById('panel');
+  const sensSlider = document.getElementById('sensSlider');
+  const brushSlider = document.getElementById('brushSlider');
+  const blowBtn = document.getElementById('blowBtn');
+
+  const FOG_COLOR = '#e9f1ee';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let cw = 0, ch = 0;
+  let videoReady = false;
+  let fogReady = false;
+  let stream = null;
+  let audioCtx = null, analyser = null, freqData = null;
+  let baseline = 12, sustained = 0, lastBlow = -9999;
+  let brushRadius = 38;
+
+  const drips = [];
+  const bursts = [];
+
+  function sizeCanvas(){
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = fogCanvas.parentElement.getBoundingClientRect();
+    cw = rect.width; ch = rect.height;
+    [mirrorCanvas, fogCanvas].forEach(c => {
+      c.width = Math.round(cw * dpr);
+      c.height = Math.round(ch * dpr);
+    });
+    mCtx.setTransform(dpr,0,0,dpr,0,0);
+    fCtx.setTransform(dpr,0,0,dpr,0,0);
+    seedFog();
+  }
+
+  // Paint the initial mottled layer of condensation.
+  function seedFog(){
+    fCtx.clearRect(0,0,cw,ch);
+    fCtx.globalCompositeOperation = 'source-over';
+    fCtx.globalAlpha = 1;
+    fCtx.fillStyle = FOG_COLOR;
+    fCtx.fillRect(0,0,cw,ch);
+
+    // subtle mottling so it doesn't look like a flat sheet of paint
+    const blobs = 90;
+    for(let i=0;i<blobs;i++){
+      const x = Math.random()*cw, y = Math.random()*ch;
+      const r = 30 + Math.random()*90;
+      const g = fCtx.createRadialGradient(x,y,0,x,y,r);
+      const a = 0.03 + Math.random()*0.05;
+      g.addColorStop(0, `rgba(255,255,255,${a})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      fCtx.fillStyle = g;
+      fCtx.beginPath(); fCtx.arc(x,y,r,0,Math.PI*2); fCtx.fill();
+    }
+    fogReady = true;
+  }
+
+  window.addEventListener('resize', sizeCanvas);
+
+  // ---------- mirror rendering ----------
+  function drawMirror(){
+    mCtx.setTransform(dpr,0,0,dpr,0,0);
+    mCtx.save();
+    mCtx.translate(cw,0);
+    mCtx.scale(-1,1);
+    mCtx.filter = 'saturate(0.8) brightness(0.88) blur(0.4px)';
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if(vw && vh){
+      const scale = Math.max(cw/vw, ch/vh);
+      const dw = vw*scale, dh = vh*scale;
+      const dx = (cw-dw)/2, dy = (ch-dh)/2;
+      mCtx.drawImage(video, dx, dy, dw, dh);
+    }
+    mCtx.restore();
+  }
+
+  // ---------- wiping / drawing with the finger ----------
+  function wipeAt(x,y,r){
+    const grad = fCtx.createRadialGradient(x,y,0,x,y,r);
+    grad.addColorStop(0,'rgba(0,0,0,1)');
+    grad.addColorStop(0.72,'rgba(0,0,0,0.95)');
+    grad.addColorStop(1,'rgba(0,0,0,0)');
+    fCtx.globalCompositeOperation = 'destination-out';
+    fCtx.fillStyle = grad;
+    fCtx.beginPath(); fCtx.arc(x,y,r,0,Math.PI*2); fCtx.fill();
+  }
+
+  let last = null;
+  let strokeSinceLastDrip = 0;
+
+  function pointerPos(e){
+    const rect = fogCanvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  function handleMove(e){
+    if(e.buttons !== undefined && e.buttons === 0 && e.pointerType === 'mouse') return;
+    const p = pointerPos(e);
+    if(last){
+      const dx = p.x-last.x, dy = p.y-last.y;
+      const dist = Math.hypot(dx,dy);
+      const step = Math.max(brushRadius/3, 4);
+      const steps = Math.max(1, Math.floor(dist/step));
+      for(let i=1;i<=steps;i++){
+        const ix = last.x + dx*(i/steps);
+        const iy = last.y + dy*(i/steps);
+        wipeAt(ix,iy,brushRadius);
+      }
+    } else {
+      wipeAt(p.x,p.y,brushRadius);
+    }
+    strokeSinceLastDrip += last ? Math.hypot(p.x-last.x, p.y-last.y) : 0;
+    if(strokeSinceLastDrip > 90 && Math.random() < 0.35){
+      strokeSinceLastDrip = 0;
+      drips.push({ x: p.x, y: p.y, vy: 0, w: 2+Math.random()*2.5 });
+    }
+    last = p;
+    fadeHint();
+  }
+
+  fogCanvas.addEventListener('pointerdown', (e)=>{
+    fogCanvas.setPointerCapture(e.pointerId);
+    last = null;
+    handleMove(e);
+  });
+  fogCanvas.addEventListener('pointermove', handleMove);
+  fogCanvas.addEventListener('pointerup', ()=>{ last = null; });
+  fogCanvas.addEventListener('pointercancel', ()=>{ last = null; });
+  fogCanvas.addEventListener('pointerleave', ()=>{ last = null; });
+
+  function updateDrips(){
+    for(let i=drips.length-1;i>=0;i--){
+      const d = drips[i];
+      d.vy = Math.min(d.vy + 0.18, 6);
+      const ny = d.y + d.vy;
+      fCtx.globalCompositeOperation = 'destination-out';
+      fCtx.strokeStyle = 'rgba(0,0,0,0.85)';
+      fCtx.lineWidth = d.w;
+      fCtx.lineCap = 'round';
+      fCtx.beginPath();
+      fCtx.moveTo(d.x, d.y);
+      fCtx.lineTo(d.x, ny);
+      fCtx.stroke();
+      d.y = ny;
+      if(d.y > ch + 20) drips.splice(i,1);
+    }
+  }
+
+  // ---------- breath bursts (fog appearing) ----------
+  function triggerBlow(){
+    bursts.push({
+      x: cw*0.5, y: ch*0.92,
+      r: 0,
+      maxR: Math.hypot(cw,ch) * 0.75,
+      start: performance.now(),
+      dur: reducedMotion ? 1 : 620
+    });
+    fadeHint();
+  }
+
+  function updateBursts(now){
+    for(let i=bursts.length-1;i>=0;i--){
+      const b = bursts[i];
+      const t = Math.min(1, (now-b.start)/b.dur);
+      const eased = 1 - Math.pow(1-t, 2);
+      b.r = b.maxR * eased;
+      fCtx.save();
+      fCtx.beginPath();
+      fCtx.arc(b.x,b.y,b.r,0,Math.PI*2);
+      fCtx.clip();
+      fCtx.globalCompositeOperation = 'source-over';
+      fCtx.globalAlpha = 0.9;
+      fCtx.fillStyle = FOG_COLOR;
+      fCtx.fillRect(0,0,cw,ch);
+      fCtx.restore();
+      if(t>=1) bursts.splice(i,1);
+    }
+  }
+
+  // ---------- slow natural re-fogging ----------
+  const REFOG_RATE = 0.0016;
+  function healFog(){
+    fCtx.globalCompositeOperation = 'source-over';
+    fCtx.globalAlpha = REFOG_RATE;
+    fCtx.fillStyle = FOG_COLOR;
+    fCtx.fillRect(0,0,cw,ch);
+    fCtx.globalAlpha = 1;
+  }
+
+  // ---------- breath detection via microphone ----------
+  async function initAudio(mediaStream){
+    try{
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.45;
+      source.connect(analyser);
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+    } catch(err){
+      note('No se pudo usar el micrófono. Usa el botón manual de "Empañar".');
+    }
+  }
+
+  function checkBreath(now){
+    if(!analyser) return;
+    analyser.getByteFrequencyData(freqData);
+    const sr = audioCtx.sampleRate;
+    const binHz = sr / analyser.fftSize;
+    const startBin = Math.max(1, Math.floor(300/binHz));
+    const endBin = Math.min(freqData.length, Math.ceil(3200/binHz));
+    let sum = 0;
+    for(let i=startBin;i<endBin;i++) sum += freqData[i];
+    const energy = sum / Math.max(1,(endBin-startBin));
+
+    meterFill.style.width = Math.max(0, Math.min(100, energy/1.4)) + '%';
+
+    baseline = baseline*0.985 + energy*0.015;
+    const sensitivity = parseFloat(sensSlider.value);
+    const threshold = baseline + sensitivity;
+
+    if(energy > threshold){
+      sustained++;
+    } else {
+      sustained = Math.max(0, sustained-2);
+    }
+    if(sustained > 7 && now-lastBlow > 1400){
+      triggerBlow();
+      lastBlow = now;
+      sustained = 0;
+    }
+  }
+
+  // ---------- ui helpers ----------
+  let hintTimer = null;
+  function fadeHint(){
+    hint.style.opacity = '1';
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(()=>{ hint.style.opacity = '0'; }, 3800);
+  }
+
+  function note(msg){
+    statusEl.textContent = msg;
+    statusEl.style.display = 'block';
+  }
+
+  gearBtn.addEventListener('click', ()=> panel.classList.toggle('open'));
+  sensSlider.addEventListener('input', ()=>{});
+  brushSlider.addEventListener('input', (e)=>{ brushRadius = parseFloat(e.target.value); });
+  blowBtn.addEventListener('click', triggerBlow);
+
+  // ---------- startup ----------
+  async function start(){
+    startBtn.disabled = true;
+    startBtn.textContent = 'Abriendo cámara…';
+
+    let camOk = false, micOk = false;
+
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' }, audio: true
+      });
+      camOk = stream.getVideoTracks().length > 0;
+      micOk = stream.getAudioTracks().length > 0;
+    } catch(err){
+      try{
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'user' } });
+        camOk = stream.getVideoTracks().length > 0;
+      } catch(err2){
+        try{
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          micOk = stream.getAudioTracks().length > 0;
+        } catch(err3){ /* no camera, no mic */ }
+      }
+    }
+
+    if(camOk){
+      video.srcObject = stream;
+      try{ await video.play(); videoReady = true; } catch(e){}
+    } else {
+      note('Sin acceso a la cámara: el cristal se queda oscuro, pero puedes seguir dibujando y empañándolo.');
+    }
+
+    if(micOk){
+      await initAudio(stream);
+    } else if(!camOk){
+      note('Sin cámara ni micrófono. Usa el botón manual de "Empañar" en los ajustes ⚙ para probar el efecto.');
+    } else {
+      note('Sin micrófono: usa el botón manual de "Empañar" en los ajustes ⚙.');
+    }
+
+    overlay.style.opacity = '0';
+    setTimeout(()=>{ overlay.style.display = 'none'; }, 650);
+    fadeHint();
+    requestAnimationFrame(loop);
+  }
+
+  startBtn.addEventListener('click', start);
+
+  function loop(now){
+    requestAnimationFrame(loop);
+    if(videoReady) drawMirror();
+    if(fogReady) healFog();
+    updateDrips();
+    updateBursts(now);
+    if(analyser) checkBreath(now);
+  }
+
+  sizeCanvas();
+})();
+</script>
+</body>
+</html>
